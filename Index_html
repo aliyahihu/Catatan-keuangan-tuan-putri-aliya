@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catatan Keuangan</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f5f6fa;
+  color: #25283b;
+}
+header {
+  background: #5146a5;
+  color: white;
+  padding: 24px 18px;
+  border-radius: 0 0 24px 24px;
+}
+header h1 { margin: 0 0 6px; font-size: 23px; }
+header p { margin: 0; opacity: .85; font-size: 13px; }
+main { padding: 16px; max-width: 600px; margin: auto; }
+.card {
+  background: white;
+  padding: 16px;
+  border-radius: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 3px 12px #00000008;
+}
+h2 { font-size: 17px; margin: 0 0 14px; }
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.summary .card { margin: 0; }
+.label { font-size: 12px; color: #777; }
+.amount { font-size: 18px; font-weight: bold; margin-top: 7px; }
+input, select, button {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #ddd;
+  font-size: 14px;
+  margin-bottom: 10px;
+  background: white;
+}
+button {
+  border: none;
+  background: #5146a5;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+.transaction {
+  border-bottom: 1px solid #eee;
+  padding: 12px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.transaction:last-child { border: none; }
+.transaction small { color: #888; display: block; margin-top: 5px; }
+.income { color: #16865c; }
+.expense { color: #d64b58; }
+.delete {
+  width: auto;
+  padding: 6px 10px;
+  background: #eee;
+  color: #555;
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.empty { color: #888; text-align: center; padding: 15px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Catatan Keuangan</h1>
+  <p>Catat uang masuk dan keluar setiap hari</p>
+</header>
+
+<main>
+  <div class="summary">
+    <div class="card">
+      <div class="label">Total Pemasukan</div>
+      <div class="amount income" id="income">Rp0</div>
+    </div>
+    <div class="card">
+      <div class="label">Total Pengeluaran</div>
+      <div class="amount expense" id="expense">Rp0</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="label">Saldo Bersih</div>
+    <div class="amount" id="balance">Rp0</div>
+  </div>
+
+  <div class="card">
+    <h2>Tambah Transaksi</h2>
+    <form id="form">
+      <select id="type">
+        <option value="expense">Pengeluaran</option>
+        <option value="income">Pemasukan</option>
+      </select>
+
+      <input id="description" placeholder="Keterangan transaksi" required>
+
+      <input id="amount" type="number" min="1"
+        placeholder="Nominal rupiah" required>
+
+      <select id="account">
+        <option>BCA</option>
+        <option>SeaBank</option>
+        <option>blu BCA</option>
+        <option>DANA</option>
+        <option>Tunai</option>
+      </select>
+
+      <select id="method">
+        <option>Tunai</option>
+        <option>QRIS</option>
+        <option>Transfer</option>
+        <option>Debit</option>
+        <option>Lainnya</option>
+      </select>
+
+      <input id="date" type="date" required>
+
+      <button type="submit">Simpan Transaksi</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Riwayat Transaksi</h2>
+    <div id="history"></div>
+  </div>
+</main>
+
+<script>
+const rupiah = angka =>
+  "Rp" + angka.toLocaleString("id-ID");
+
+let transactions = JSON.parse(
+  localStorage.getItem("catatanKeuangan") || "[]"
+);
+
+document.getElementById("date").value =
+  new Date().toLocaleDateString("en-CA");
+
+function save() {
+  localStorage.setItem(
+    "catatanKeuangan",
+    JSON.stringify(transactions)
+  );
+  render();
+}
+
+function render() {
+  let income = 0;
+  let expense = 0;
+
+  transactions.forEach(t => {
+    if (t.type === "income") income += t.amount;
+    else expense += t.amount;
+  });
+
+  document.getElementById("income").textContent =
+    rupiah(income);
+
+  document.getElementById("expense").textContent =
+    rupiah(expense);
+
+  document.getElementById("balance").textContent =
+    rupiah(income - expense);
+
+  const history = document.getElementById("history");
+
+  if (transactions.length === 0) {
+    history.innerHTML =
+      '<div class="empty">Belum ada transaksi</div>';
+    return;
+  }
+
+  history.innerHTML = "";
+
+  [...transactions].reverse().forEach(t => {
+    const item = document.createElement("div");
+    item.className = "transaction";
+
+    const info = document.createElement("div");
+    info.innerHTML =
+      `<strong>${escapeHTML(t.description)}</strong>
+       <small>${t.date} • ${escapeHTML(t.account)}
+       • ${escapeHTML(t.method)}</small>`;
+
+    const right = document.createElement("div");
+    right.style.textAlign = "right";
+
+    const amount = document.createElement("div");
+    amount.className =
+      t.type === "income" ? "income" : "expense";
+
+    amount.textContent =
+      (t.type === "income" ? "+" : "-") +
+      rupiah(t.amount);
+
+    const del = document.createElement("button");
+    del.className = "delete";
+    del.textContent = "Hapus";
+    del.onclick = () => {
+      if (confirm("Hapus transaksi ini?")) {
+        transactions =
+          transactions.filter(x => x.id !== t.id);
+        save();
+      }
+    };
+
+    right.append(amount, del);
+    item.append(info, right);
+    history.appendChild(item);
+  });
+}
+
+function escapeHTML(text) {
+  return String(text).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
+
+document.getElementById("form").onsubmit = function(e) {
+  e.preventDefault();
+
+  const amount = Number(
+    document.getElementById("amount").value
+  );
+
+  if (!amount || amount <= 0) {
+    alert("Nominal harus lebih dari 0");
+    return;
+  }
+
+  transactions.push({
+    id: Date.now(),
+    type: document.getElementById("type").value,
+    description:
+      document.getElementById("description").value,
+    amount,
+    account: document.getElementById("account").value,
+    method: document.getElementById("method").value,
+    date: document.getElementById("date").value
+  });
+
+  save();
+  this.reset();
+  document.getElementById("date").value =
+    new Date().toLocaleDateString("en-CA");
+};
+
+render();
+</script>
+</body>
+</html>
